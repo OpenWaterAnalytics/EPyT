@@ -33,7 +33,6 @@ jobs:
           brew update
           brew install libomp
           brew install gcc
-          brew upgrade
 
       - name: Lint with flake8
         run: |
