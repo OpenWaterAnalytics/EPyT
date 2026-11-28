@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EPyT in the browser</title>
+  <!-- Pyodide: CPython compiled to WebAssembly -->
+  <script src="https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide.js"></script>
+  <style>
+    body { font: 15px system-ui, sans-serif; max-width: 900px; margin: 24px auto; padding: 0 16px; }
+    textarea { width: 100%; height: 220px; font: 13px ui-monospace, monospace; }
+    pre { background: #f4f6f8; padding: 12px; white-space: pre-wrap; min-height: 80px; }
+    button { font-size: 15px; padding: 6px 16px; }
+  </style>
+</head>
+<body>
+  <h1>EPyT in the browser</h1>
+  <p>EPANET 2.3 and EPANET-MSX 2.0 running in this page through Pyodide;
+  nothing is installed and nothing leaves the browser.</p>
+  <textarea id="code">from epyt import epanet
+
+d = epanet("Net1.inp")
+print("nodes:", d.getNodeCount(), "links:", d.getLinkCount())
+r = d.getComputedHydraulicTimeSeries()
+print("pressure at junction", d.getNodeNameID(1), "(first hours):")
+print(r.Pressure[:6, 0].round(2))
+d.unload()
+
+# EPANET-MSX
+d = epanet("net2-cl2.inp")
+d.loadMSXFile("net2-cl2.msx")
+q = d.getMSXComputedQualitySpecie(["CL2"])
+print("CL2 at node", d.getNodeNameID(1), q.NodeQuality[0][:6].ravel())
+d.unloadMSX()
+d.unload()
+</textarea>
+  <p><button id="run" disabled>Loading Python…</button></p>
+  <pre id="out"></pre>
+  <script>
+    // epyt's Pyodide wheel, from pyodide/build_libs.sh and
+    // pyodide/build_wheel.sh (served here from ../dist)
+    const WHEEL = new URL(
+      "../dist/epyt-2.3.5.3-py3-none-pyemscripten_2026_0_wasm32.whl", location.href).href;
+    const out = document.getElementById("out");
+    const button = document.getElementById("run");
+    async function main() {
+      const py = await loadPyodide({
+        stdout: (s) => (out.textContent += s + "\n"),
+        stderr: (s) => (out.textContent += s + "\n"),
+      });
+      // epyt's needs in Pyodide; matplotlib and pandas are optional
+      await py.loadPackage(["numpy", "cffi", "micropip"]);
+      const micropip = py.pyimport("micropip");
+      await micropip.install(WHEEL, { deps: false });
+      out.textContent = "";
+      button.disabled = false;
+      button.textContent = "Run";
+      button.onclick = async () => {
+        out.textContent = "";
+        try {
+          await py.runPythonAsync(document.getElementById("code").value);
+        } catch (e) {
+          out.textContent += e;
+        }
+      };
+    }
+    main();
+  </script>
+</body>
+</html>
