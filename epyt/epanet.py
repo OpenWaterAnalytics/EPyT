@@ -59,6 +59,7 @@
    permissions and limitations under the Licence.
 """
 import glob
+import importlib
 import json
 import math
 import os
@@ -80,22 +81,46 @@ from shutil import copy2
 
 from .src.epanet_cffi_compat import cdll, byref, create_string_buffer, c_char_p
 
-try:
-    import matplotlib as mpl
-    import matplotlib.pyplot as plt
-    from matplotlib import cm
-except ImportError:
-    warnings.warn("matplotlib is not installed. Plotting functions will not work.")
+import numpy as np
 
-try:
-    import numpy as np
-except ImportError:
-    warnings.warn("numpy is not installed. Some functions will not work.")
 
-try:
-    import pandas as pd
-except ImportError:
-    warnings.warn("pandas is not installed. Excel functions will not work.")
+class _LazyModule:
+    """A module imported when it is first used. Matplotlib and pandas are
+    large and only plots and Excel files need them: EPyT loads without them
+    (e.g. in the browser, with Pyodide), and a plot works once matplotlib is
+    installed, even after EPyT was imported."""
+
+    def __init__(self, name, package):
+        self._name = name
+        self._package = package
+        self._module = None
+
+    def __getattr__(self, attr):
+        if self._module is None:
+            try:
+                self._module = importlib.import_module(self._name)
+            except ImportError as e:
+                raise ImportError(
+                    f"{self._package} is needed for this: pip install {self._package}"
+                ) from e
+        return getattr(self._module, attr)
+
+
+mpl = _LazyModule("matplotlib", "matplotlib")
+plt = _LazyModule("matplotlib.pyplot", "matplotlib")
+cm = _LazyModule("matplotlib.cm", "matplotlib")
+pd = _LazyModule("pandas", "pandas")
+
+
+def _show(**kwargs):
+    """Shows the figures in windows, with plt.show(): not with a backend that
+    has no windows (Agg, the files' ones), where they stay to be saved, e.g.
+    by a notebook that shows them itself (plt.show() would only warn that
+    they cannot be shown)."""
+    backend = str(mpl.get_backend()).lower()
+    if backend in ("agg", "cairo", "pdf", "pgf", "ps", "svg", "template"):
+        return
+    plt.show(**kwargs)
 
 from epyt import __version__, __msxversion__, __lastupdate__, epyt_root
 from .src.epanetapi import epanetapi
@@ -10718,7 +10743,7 @@ class epanet:
         if title is not None:
             plt.title(title, fontsize=fontsize, fontweight="bold")
         if figure:
-            plt.show()  # (block=False)
+            _show()
 
         return figure
 
@@ -10735,7 +10760,7 @@ class epanet:
     def plot_show(self):
         """ Show plot
         """
-        plt.show()
+        _show()
 
     def plot_ts(self, X=None, Y=None, title='', xlabel='', ylabel='', color=None, marker='x',
                 figure_size=[3, 2.5], constrained_layout=True, fontweight='normal', fontsize_title=8, fontsize=8,
@@ -10786,7 +10811,7 @@ class epanet:
             plt.tight_layout()
         if labels is not None:
             plt.legend(loc=legend_location, fontsize=fontsize, markerscale=1)
-        plt.show(block=False)
+        _show(block=False)
 
         if save_fig:
             fig.savefig(f'{filename}.png', dpi=dpi, format=filetype, bbox_inches="tight")
@@ -14164,7 +14189,7 @@ class epanet:
             plt.xlabel('Time(s)')
             plt.ylabel('Quantity')
             plt.legend()
-            plt.show()
+            _show()
 
     def plotMSXSpeciesLinkConcentration(self, *args):
         """% Plots concentration of species for links over time.
@@ -14205,7 +14230,7 @@ class epanet:
             plt.xlabel('Time(s)')
             plt.ylabel('Quantity')
             plt.legend()
-            plt.show()
+            _show()
 
     def setCurveType(self, index, type):
         """
