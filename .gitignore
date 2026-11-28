@@ -3,6 +3,8 @@
 *_temp.inp
 *_temp.bin
 *_temp.txt
+*_temp.msx
+net-test-1.msx
 
 # Distribution / packaging
 .Python
