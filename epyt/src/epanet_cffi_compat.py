@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import platform
 import re
 import sys
 from functools import lru_cache
@@ -393,6 +394,11 @@ class _LibProxy:
     def __init__(self, libpath: str, header_path: str = None):
         _ensure_cdef(header_path)
         self._lib = ffi.dlopen(libpath, flags=getattr(ffi, "RTLD_NOW", 0))
+        if platform.system().lower() == "windows":
+            # cffi unloads the DLL when this object is deleted, but the OpenMP threads of
+            # EPANET-MSX still run then and Python crashes. ctypes never unloads a DLL.
+            import ctypes
+            ctypes.WinDLL(libpath)
         self._cache = {}
 
     def __getattr__(self, name: str):

@@ -1,4 +1,6 @@
 import os
+import subprocess
+import sys
 import unittest
 
 from epyt import epanet, networks
@@ -477,6 +479,24 @@ class MSXtest(unittest.TestCase):
                 )
             if tleft <= 0:
                 break
+
+
+class MSXexit(unittest.TestCase):
+
+    def test_python_exits_without_crash(self):
+        """Python crashed at exit on Windows when the MSX library was unloaded."""
+        code = (
+            "from epyt import epanet, networks\n"
+            "d = epanet(networks.inp_files().Net3_NH2CL)\n"
+            "d.loadMSXFile(networks.msx_files().Net3_NH2CL)\n"
+            "d.solveMSXCompleteHydraulics()\n"
+            "d.initializeMSXQualityAnalysis(0)\n"
+            "d.stepMSXQualityAnalysisTimeLeft()\n"
+            "d.unloadMSX()\n"
+            "d.unload()\n"
+        )
+        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":
